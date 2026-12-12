@@ -840,6 +840,8 @@ max-width:600px;
 
 let countdownSeconds = 60;
 let countdownInitial = 60;
+let countdownLeftMs = 60000;   // time left while paused
+let countdownEndAt = 0;        // clock time when it reaches zero
 let countdownInterval = null;
 
 const countHours = document.getElementById('countHours');
@@ -900,11 +902,14 @@ function playCountdownEndSound(){
   });
 }
 
+// Read the clock instead of counting ticks: browsers slow down
+// intervals in background tabs, so ticks cannot measure time.
 function countdownTick(){
-  if (countdownSeconds > 0) {
-    countdownSeconds--;
-    updateCountdownDisplay();
-  } else {
+  countdownLeftMs = Math.max(0, countdownEndAt - Date.now());
+  countdownSeconds = Math.ceil(countdownLeftMs / 1000);
+  updateCountdownDisplay();
+
+  if (countdownLeftMs === 0) {
     countdownPause();
     playCountdownEndSound();
   }
@@ -916,15 +921,18 @@ function countdownStart(){
   if (countdownSeconds <= 0) {
     countdownInitial = getCountdownInputSeconds();
     countdownSeconds = countdownInitial;
+    countdownLeftMs = countdownSeconds * 1000;
     updateCountdownDisplay();
   }
 
   if (countdownSeconds <= 0) return;
 
-  countdownInterval = setInterval(countdownTick, 1000);
+  countdownEndAt = Date.now() + countdownLeftMs;
+  countdownInterval = setInterval(countdownTick, 250);
 }
 
 function countdownPause(){
+  if (countdownInterval) countdownLeftMs = Math.max(0, countdownEndAt - Date.now());
   clearInterval(countdownInterval);
   countdownInterval = null;
 }
@@ -935,6 +943,7 @@ function countdownReset(){
 
   countdownInitial = getCountdownInputSeconds();
   countdownSeconds = countdownInitial > 0 ? countdownInitial : 0;
+  countdownLeftMs = countdownSeconds * 1000;
 
   updateCountdownDisplay();
 }
@@ -944,8 +953,14 @@ function countdownReset(){
     if (countdownInterval) return;
     countdownInitial = getCountdownInputSeconds();
     countdownSeconds = countdownInitial;
+    countdownLeftMs = Math.max(0, countdownSeconds * 1000);
     updateCountdownDisplay();
   });
+});
+
+// Catch up at once when the tab becomes visible again
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden && countdownInterval) countdownTick();
 });
 
 function toggleFullscreen(id){

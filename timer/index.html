@@ -876,6 +876,8 @@ max-width:600px;
     }
 
 let timerSeconds = 0
+let timerElapsedMs = 0      // time counted before the last pause
+let timerStartedAt = null   // clock time of the last start
 let timerInterval = null
 let timerMax = 3600
 
@@ -900,8 +902,14 @@ function formatTimer(sec){
          String(s).padStart(2,"0")
 }
 
+// Read the clock instead of counting ticks: browsers slow down
+// intervals in background tabs, so ticks cannot measure time.
+function timerNowMs(){
+  return timerElapsedMs + (timerStartedAt === null ? 0 : Math.max(0, Date.now() - timerStartedAt));
+}
+
 function updateTimer(){
-  timerSeconds++;
+  timerSeconds = Math.floor(timerNowMs() / 1000);
 
   // When a limit is set, stop when it is reached
   if (timerLimitEnabled && timerSeconds >= timerLimitSeconds){
@@ -909,6 +917,7 @@ function updateTimer(){
     timerDisplay.textContent = formatTimer(timerSeconds);
     timerBar.style.width = "100%";
     timerPause();
+    timerElapsedMs = timerLimitSeconds * 1000;
     document.getElementById("timerCard").classList.add("timer-flash");
     beepTimerEnd();
     setTimeout(() => document.getElementById("timerCard").classList.remove("timer-flash"), 1600);
@@ -925,12 +934,15 @@ function timerStart(){
 
   if(timerInterval) return
 
-  timerInterval = setInterval(updateTimer,1000)
+  timerStartedAt = Date.now()
+  timerInterval = setInterval(updateTimer,250)
 
 }
 
 function timerPause(){
 
+  timerElapsedMs = timerNowMs()
+  timerStartedAt = null
   clearInterval(timerInterval)
   timerInterval = null
 
@@ -941,6 +953,8 @@ function timerReset(){
   clearInterval(timerInterval)
   timerInterval = null
   timerSeconds = 0
+  timerElapsedMs = 0
+  timerStartedAt = null
 
   timerDisplay.textContent = "00:00:00"
   timerBar.style.width = "0%"
@@ -997,6 +1011,11 @@ document.exitFullscreen()
 }
 
 }
+
+// Catch up at once when the tab becomes visible again
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden && timerInterval) updateTimer();
+});
 
 limitOn.addEventListener("change", () => {
   timerLimitEnabled = limitOn.checked;
