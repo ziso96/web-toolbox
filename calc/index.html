@@ -465,6 +465,7 @@
     }
 
     function appendConstant(c) {
+      if (screen.value === 'Error') clearAll();
       if (c === 'π') expression += 'π';
       if (c === 'e') expression += 'e';
       updateScreen();
@@ -478,7 +479,8 @@
 
     function deleteLast() {
       if (screen.value === 'Error') return clearAll();
-      expression = expression.slice(0, -1);
+      // "sin(" goes in one press, not letter by letter
+      expression = expression.replace(/(?:[a-z]+(?:10)?\(|.)$/, '');
       updateScreen();
     }
 
@@ -497,8 +499,25 @@
       return angleMode.value === 'DEG' ? x * 180 / Math.PI : x;
     }
 
-    function transformExpression(input) {
+    function normalizeExpression(input) {
       let exp = input;
+
+      // Close brackets that were left open: sin(30 -> sin(30)
+      const open = (exp.match(/\(/g) || []).length - (exp.match(/\)/g) || []).length;
+      if (open > 0) exp += ')'.repeat(open);
+
+      // Implicit multiplication: 2π, 2(3+4), (1+2)(3+4), 2sin(30)
+      exp = exp.replace(/(?<![a-z])e(?=[(π\d])/g, 'e*');
+      exp = exp.replace(/([\d.)π%])(?=[(π])/g, (m, a, i, s) => /[a-z]10$/.test(s.slice(0, i + 1)) ? m : a + '*');
+      exp = exp.replace(/([\d.)π%])(?=[a-z])/g, '$1*');
+      exp = exp.replace(/([)π%])(?=\d)/g, '$1*');
+
+      // A leading minus applies after the power: -2^2 = -4
+      return exp.replace(/(^|\()-/g, '$10-');
+    }
+
+    function transformExpression(input) {
+      let exp = normalizeExpression(input);
       exp = exp.replace(/π/g, 'Math.PI');
       exp = exp.replace(/(?<![a-zA-Z])e(?![a-zA-Z])/g, 'Math.E');
       exp = exp.replace(/(\d+(?:\.\d+)?)%/g, '($1/100)');
@@ -553,7 +572,9 @@
         history = history.slice(0, 20);
         renderHistory();
         saveState();
-        expression = finalResult;
+        // Keep the next step valid: -4 then ^2 is (-4)^2, and 1e+21 becomes a power of ten
+        const power = finalResult.match(/^(-?[\d.]+)e\+?(-?\d+)$/);
+        expression = power ? `(${power[1]}*10^(${power[2]}))` : finalResult.startsWith('-') ? `(${finalResult})` : finalResult;
         updateScreen(finalResult);
       } catch (e) {
         updateScreen('Error');

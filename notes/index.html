@@ -1292,7 +1292,6 @@ body.dark .rem-mini-btn{
       </div>
     </main>
   </div>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
  <script>
   const themeToggle = document.getElementById('themeToggle');
   const THEME_STORAGE_KEY = 'web_panel_theme';
@@ -1539,7 +1538,7 @@ body.dark .rem-mini-btn{
       reminders = reminders.filter(x => x.id !== id);
       await saveReminders();
       renderReminders();
-      remStatus.textContent = 'Silindi.';
+      remStatus.textContent = 'Deleted.';
     };
 
     window.toggleReminderDone = async function(id) {
@@ -1563,13 +1562,14 @@ body.dark .rem-mini-btn{
           remStatus.textContent = `Reminder: ${item.title}`;
 
           if (item.repeat === 'daily') {
+            // Skip the days missed while the page was closed: one alert, not one per day
             const next = new Date(item.when);
-            next.setDate(next.getDate() + 1);
+            do next.setDate(next.getDate() + 1); while (next.getTime() <= now);
             item.when = toDatetimeLocalValue(next);
             item.notified = false;
           } else if (item.repeat === 'weekly') {
             const next = new Date(item.when);
-            next.setDate(next.getDate() + 7);
+            do next.setDate(next.getDate() + 7); while (next.getTime() <= now);
             item.when = toDatetimeLocalValue(next);
             item.notified = false;
           } else {

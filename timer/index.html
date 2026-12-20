@@ -456,6 +456,27 @@
   overflow:hidden;
 }
 
+.timer-laps{
+  list-style:none;
+  margin:16px 0 0;
+  padding:0;
+  max-height:220px;
+  overflow:auto;
+  font-variant-numeric:tabular-nums;
+}
+
+.timer-laps:empty{
+  display:none;
+}
+
+.timer-laps li{
+  display:flex;
+  justify-content:space-between;
+  gap:12px;
+  padding:8px 4px;
+  border-top:1px solid rgba(128,140,160,.25);
+}
+
 .timer-bar{
   height:100%;
   width:0%;
@@ -827,7 +848,7 @@ max-width:600px;
 
 <div class="timer-limit-custom">
   <input type="number" id="limitMin" min="0" max="999" value="1" placeholder="Min">
-  <input type="number" id="limitSec" min="0" max="59" value="0" placeholder="San">
+  <input type="number" id="limitSec" min="0" max="59" value="0" placeholder="Sec">
   <button class="preset-btn apply-btn" onclick="applyCustomLimit()">Apply</button>
 </div>
 
@@ -840,9 +861,12 @@ max-width:600px;
 
     <button onclick="timerStart()">Start</button>
     <button onclick="timerPause()">Pause</button>
+    <button onclick="timerLap()">Lap</button>
     <button onclick="timerReset()">Reset</button>
 
   </div>
+
+  <ol id="timerLaps" class="timer-laps" aria-label="Laps"></ol>
 
 </div>
 
@@ -948,7 +972,34 @@ function timerPause(){
 
 }
 
+// A lap shows its own length and the total time so far, newest first
+let lapMarks = [];
+
+function formatLap(ms){
+  const tenths = Math.floor(ms / 100);
+  return formatTimer(Math.floor(tenths / 10)) + "." + (tenths % 10);
+}
+
+function timerLap(){
+  if (!timerInterval) return;
+
+  const total = timerNowMs();
+  const split = total - (lapMarks[lapMarks.length - 1] || 0);
+  lapMarks.push(total);
+
+  const row = document.createElement("li");
+  [`Lap ${lapMarks.length}`, formatLap(split), formatLap(total)].forEach(text => {
+    const cell = document.createElement("span");
+    cell.textContent = text;
+    row.append(cell);
+  });
+  document.getElementById("timerLaps").prepend(row);
+}
+
 function timerReset(){
+
+  lapMarks = [];
+  document.getElementById("timerLaps").replaceChildren();
 
   clearInterval(timerInterval)
   timerInterval = null

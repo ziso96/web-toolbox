@@ -545,6 +545,28 @@
   overflow:hidden;
 }
 
+.countdown-until{
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  gap:10px;
+  margin:12px 0;
+  font-size:14px;
+}
+
+.countdown-until input{
+  padding:8px 10px;
+  border:1px solid rgba(128,140,160,.4);
+  border-radius:10px;
+  background:transparent;
+  color:inherit;
+  font:inherit;
+}
+
+body.dark .countdown-until input{
+  color-scheme:dark;
+}
+
 .countdown-bar{
   height:100%;
   width:0%;
@@ -796,6 +818,11 @@ max-width:600px;
     <input type="number" id="countSeconds" min="0" max="59" value="0" placeholder="Seconds">
   </div>
 
+  <label class="countdown-until" for="countUntil">
+    Or until a date and time
+    <input type="datetime-local" id="countUntil">
+  </label>
+
   <div id="countdownDisplay" class="countdown-display">00:01:00</div>
 
   <div class="countdown-progress">
@@ -847,7 +874,9 @@ let countdownInterval = null;
 const countHours = document.getElementById('countHours');
 const countMinutes = document.getElementById('countMinutes');
 const countSeconds = document.getElementById('countSeconds');
+const countUntil = document.getElementById('countUntil');
 const countdownDisplay = document.getElementById('countdownDisplay');
+const pageTitle = document.title;
 const countdownBar = document.getElementById('countdownBar');
 
 function formatCountdown(sec){
@@ -870,6 +899,8 @@ function getCountdownInputSeconds(){
 
 function updateCountdownDisplay(){
   countdownDisplay.textContent = formatCountdown(countdownSeconds);
+  // Show the time in the tab while running, so it can be seen from another tab
+  document.title = countdownInterval && countdownSeconds > 0 ? `${formatCountdown(countdownSeconds)} · ${pageTitle}` : pageTitle;
 
   if (countdownInitial > 0) {
     const percent = ((countdownInitial - countdownSeconds) / countdownInitial) * 100;
@@ -935,6 +966,7 @@ function countdownPause(){
   if (countdownInterval) countdownLeftMs = Math.max(0, countdownEndAt - Date.now());
   clearInterval(countdownInterval);
   countdownInterval = null;
+  document.title = pageTitle;
 }
 
 function countdownReset(){
@@ -956,6 +988,18 @@ function countdownReset(){
     countdownLeftMs = Math.max(0, countdownSeconds * 1000);
     updateCountdownDisplay();
   });
+});
+
+// Picking a date and time starts the countdown to that moment
+countUntil.addEventListener('change', () => {
+  const end = new Date(countUntil.value).getTime();
+  if (Number.isNaN(end) || end <= Date.now()) return;
+
+  clearInterval(countdownInterval);
+  countdownEndAt = end;
+  countdownInitial = Math.ceil((end - Date.now()) / 1000);
+  countdownInterval = setInterval(countdownTick, 250);
+  countdownTick();
 });
 
 // Catch up at once when the tab becomes visible again
