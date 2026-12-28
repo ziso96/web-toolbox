@@ -248,7 +248,7 @@
 
     .buttons{
       display:grid;
-      grid-template-columns:repeat(3,1fr);
+      grid-template-columns:repeat(2,1fr);
       gap:10px;
       margin-top:18px;
     }
@@ -378,7 +378,7 @@
       <div class="topbar">
         <div>
           <div class="brand-title">Currency Converter</div>
-          <div class="subtext">Currency conversion, with an optional manual rate</div>
+          <div class="subtext">Currency conversion with live, sample or your own rates</div>
         </div>
         <button class="chip" id="themeToggle">☀️ Light</button>
       </div>
@@ -422,7 +422,8 @@
       </div>
 
       <div class="buttons">
-        <button class="btn func" id="fillRateBtn">Fill a sample rate</button>
+        <button class="btn func" id="liveBtn" aria-pressed="false">Use live rates</button>
+        <button class="btn func" id="fillRateBtn">Fill in the rate</button>
         <button class="btn op" id="convertBtn">Convert</button>
         <button class="btn danger" id="clearBtn">Clear</button>
       </div>
@@ -434,7 +435,8 @@
       </div>
 
       <div class="helper">
-        Without a manual rate, built-in sample rates are used.
+        <span id="rateSource" aria-live="polite">Built-in sample rates are used. Press “Use live rates” for today's rates.</span>
+        <span id="rateCredit" hidden><a href="https://www.exchangerate-api.com" target="_blank" rel="noopener" style="color:inherit">Rates By Exchange Rate API</a></span>
       </div>
     </main>
   </div>
@@ -453,15 +455,20 @@
     const convertBtn = document.getElementById('convertBtn');
     const clearBtn = document.getElementById('clearBtn');
     const fillRateBtn = document.getElementById('fillRateBtn');
+    const liveBtn = document.getElementById('liveBtn');
+    const rateSource = document.getElementById('rateSource');
+    const rateCredit = document.getElementById('rateCredit');
 
     const STORAGE_KEYS = {
       theme: 'currency_theme',
-      history: 'currency_history'
+      history: 'currency_history',
+      live: 'currency_live'
     };
 
     let history = [];
 
-    const baseRates = {
+    // How many manats one unit costs. Samples only; live rates replace them when the user asks.
+    const sampleRates = {
       AZN: 1,
       USD: 1.7,
       EUR: 1.85,
@@ -469,6 +476,55 @@
       RUB: 0.018,
       GBP: 2.16
     };
+    let baseRates = sampleRates;
+
+    // Live rates come from open.er-api.com (free, no key, updated once a day). Nothing is sent
+    // until the button is pressed; after that the day's rates are kept in the browser.
+    const LIVE_URL = 'https://open.er-api.com/v6/latest/AZN';
+
+    function showSource(text, live) {
+      rateSource.textContent = text;
+      rateCredit.hidden = !live;
+      liveBtn.textContent = live ? 'Use sample rates' : 'Use live rates';
+      liveBtn.setAttribute('aria-pressed', String(live));
+    }
+
+    function applyLive(data) {
+      baseRates = Object.fromEntries(Object.keys(sampleRates).map(code => [code, 1 / data.rates[code]]));
+      const day = new Date(data.updated * 1000).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
+      showSource(`Live rates of ${day}.`, true);
+      convertCurrency(false);
+    }
+
+    function useSamples(text = 'Built-in sample rates are used.') {
+      baseRates = sampleRates;
+      showSource(text, false);
+      try { localStorage.removeItem(STORAGE_KEYS.live); } catch (e) {}
+      convertCurrency(false);
+    }
+
+    async function useLive() {
+      try {
+        const saved = JSON.parse(localStorage.getItem(STORAGE_KEYS.live));
+        if (saved && saved.next * 1000 > Date.now()) return applyLive(saved);
+      } catch (e) {}
+
+      liveBtn.disabled = true;
+      showSource('Loading live rates…', false);
+      try {
+        const response = await fetch(LIVE_URL, { signal: AbortSignal.timeout(10000) });
+        const body = await response.json();
+        const complete = body.result === 'success' && Object.keys(sampleRates).every(code => body.rates[code] > 0);
+        if (!complete) throw new Error('Unexpected answer');
+        const data = { rates: body.rates, updated: body.time_last_update_unix, next: body.time_next_update_unix };
+        try { localStorage.setItem(STORAGE_KEYS.live, JSON.stringify(data)); } catch (e) {}
+        applyLive(data);
+      } catch (e) {
+        useSamples('Live rates could not be loaded, so sample rates are used.');
+      } finally {
+        liveBtn.disabled = false;
+      }
+    }
 
     function saveState() {
       try {
@@ -589,7 +645,7 @@
         .replaceAll("'", '&#039;');
     }
 
-    function fillSampleRate() {
+    function fillRate() {
       const from = fromCurrency.value;
       const to = toCurrency.value;
       const rate = from === to ? 1 : (baseRates[from] / baseRates[to]);
@@ -624,7 +680,8 @@
       convertCurrency(false);
     });
 
-    fillRateBtn.addEventListener('click', fillSampleRate);
+    fillRateBtn.addEventListener('click', fillRate);
+    liveBtn.addEventListener('click', () => baseRates === sampleRates ? useLive() : useSamples());
 
     amount.addEventListener('input', () => convertCurrency(false));
     // A manual rate belongs to the old pair: drop it when the pair changes
@@ -643,6 +700,8 @@
 
     loadState();
     convertCurrency(false);
+    // Live rates were on last time: keep them on
+    try { if (localStorage.getItem(STORAGE_KEYS.live)) useLive(); } catch (e) {}
   </script>
 </body>
 </html>

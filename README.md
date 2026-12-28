@@ -20,6 +20,8 @@ A dashboard of small, fast browser tools with a shared design, light/dark themes
 
 The home screen shows the current weather for your location via the free [Open-Meteo](https://open-meteo.com/) API (no key needed).
 
+The currency converter can load daily rates from [Exchange Rate API](https://www.exchangerate-api.com), also without a key, when you press **Use live rates**.
+
 ## Run
 
 Open `index.html` in a browser, or serve the folder with any web server. Reminders need PHP (`notes/reminders.php` stores them in `notes/reminders.json`); every other tool is fully static.
